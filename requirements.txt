@@ -1,0 +1,9 @@
+fastapi[standard]
+uvicorn[standard]
+httpx
+aiosqlite
+pydantic
+python-dotenv
+jinja2
+groq
+google-genai
