@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud & API Health Monitor | AI Incident Triage</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-alt: #1e293b;
+      --border: #263248;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --purple: #8b5cf6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .title-group h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; display: flex; align-items: center; gap: 8px; }
+    .pulse-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--green);
+      display: inline-block; box-shadow: 0 0 8px var(--green);
+    }
+    .header-actions { display: flex; gap: 10px; align-items: center; }
+
+    /* Buttons */
+    button, .btn-link {
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    button:hover, .btn-link:hover { border-color: var(--blue); background: #26354d; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .btn-primary:hover { background: #2563eb; }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: var(--red); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.3); }
+    .btn-warn { background: rgba(245, 158, 11, 0.15); border-color: var(--amber); color: #fcd34d; }
+    .btn-warn:hover { background: rgba(245, 158, 11, 0.3); }
+    .btn-ok { background: rgba(16, 185, 129, 0.15); border-color: var(--green); color: #6ee7b7; }
+    .btn-ok:hover { background: rgba(16, 185, 129, 0.3); }
+    .btn-active { box-shadow: 0 0 0 2px #fff; }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .kpi-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 1.9rem; font-weight: 700; margin-top: 6px; }
+    .text-green { color: var(--green); }
+    .text-red { color: var(--red); }
+    .text-amber { color: var(--amber); }
+
+    /* Panels */
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .panel-title { font-size: 1.1rem; font-weight: 700; }
+    .panel-note { color: var(--muted); font-size: 0.85rem; }
+
+    /* Chaos Bar */
+    .chaos-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    #statusBanner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid var(--blue);
+      color: #bfdbfe;
+      font-size: 0.875rem;
+    }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .url-text { color: var(--muted); font-size: 0.8rem; word-break: break-all; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .b-green { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+    .b-red { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+    .b-amber { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+    .b-purple { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
+    .b-gray { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+
+    /* Add Endpoint Form */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+    .field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    .field input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    /* Incident Cards */
+    .incident-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--red);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .incident-card.resolved { border-left-color: var(--green); opacity: 0.9; }
+    .inc-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .inc-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .inc-meta { color: var(--muted); font-size: 0.8rem; margin-bottom: 10px; }
+    .inc-cause {
+      background: var(--panel);
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 0.92rem;
+    }
+    .steps-list { margin: 6px 0 12px 20px; font-size: 0.88rem; color: #cbd5e1; }
+    .steps-list li { margin-bottom: 4px; }
+    .curl-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 0.82rem;
+      color: #93c5fd;
+      overflow-x: auto;
+    }
+    .empty-state { color: var(--muted); text-align: center; padding: 24px; font-size: 0.92rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>Cloud &amp; API Health Monitor</h1>
+        <div class="subtitle">
+          <span class="pulse-dot"></span>
+          <span>Live SRE Telemetry &amp; Structured AI Incident Triage (Auto-refresh: 5s)</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn-primary" id="checkNowBtn" onclick="triggerManualCheck()">Run Check Now</button>
+        <a class="btn-link" href="/docs" target="_blank">API Docs</a>
+      </div>
+    </header>
+
+    <!-- Summary KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Monitored Endpoints</div>
+        <div class="kpi-value" id="kpiTotal">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Healthy Services</div>
+        <div class="kpi-value text-green" id="kpiHealthy">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Open Incidents</div>
+        <div class="kpi-value" id="kpiOpen">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg Response Latency</div>
+        <div class="kpi-value" id="kpiLatency">-</div>
+      </div>
+    </section>
+
+    <!-- Built-in Chaos Simulator -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Live Chaos Simulator (Demo Control)</div>
+          <div class="panel-note">Inject a real failure into <code>/chaos/service</code> and watch the AI SRE diagnose it immediately.</div>
+        </div>
+        <span class="badge b-gray" id="chaosBadge">Mode: healthy</span>
+      </div>
+      <div class="chaos-bar">
+        <button class="btn-ok" id="btn-healthy" onclick="setChaos('healthy')">Heal Service (200 OK)</button>
+        <button class="btn-danger" id="btn-502" onclick="setChaos('502')">Simulate 502 Bad Gateway</button>
+        <button class="btn-warn" id="btn-429" onclick="setChaos('429')">Simulate 429 Rate Limit</button>
+        <button class="btn-warn" id="btn-slow" onclick="setChaos('slow')">Simulate 2.2s Latency Spike</button>
+      </div>
+      <div id="statusBanner"></div>
+    </section>
+
+    <!-- Endpoints Table -->
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Monitored Services</div>
+        <div class="panel-note" id="intervalNote">Background probe every 30s</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Status</th>
+              <th>HTTP</th>
+              <th>Latency</th>
+              <th>Uptime</th>
+              <th>SSL / TLS</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="endpointsBody">
+            <tr><td colspan="7" class="empty-state">Loading telemetry...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Add New Endpoint -->
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Add New Endpoint</div>
+      </div>
+      <form class="form-grid" onsubmit="addEndpoint(event)">
+        <div class="field">
+          <label for="epName">Service Name</label>
+          <input id="epName" type="text" placeholder="e.g. Stripe Status API" required />
+        </div>
+        <div class="field">
+          <label for="epUrl">URL (http:// or https://)</label>
+          <input id="epUrl" type="url" placeholder="https://api.github.com" required />
+        </div>
+        <div class="field">
+          <label for="epStatus">Expected HTTP</label>
+          <input id="epStatus" type="number" value="200" min="100" max="599" required />
+        </div>
+        <div class="field">
+          <label for="epLatency">Max Latency (ms)</label>
+          <input id="epLatency" type="number" value="1500" min="100" max="30000" required />
+        </div>
+        <button class="btn-primary" type="submit" id="addBtn">+ Monitor URL</button>
+      </form>
+    </section>
+
+    <!-- AI Incident Triage Feed -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">AI Incident Triage &amp; Post-Mortem Log</div>
+          <div class="panel-note">Deduplicated incidents with structured root-cause analysis (Groq &rarr; Gemini failover).</div>
+        </div>
+      </div>
+      <div id="incidentsContainer">
+        <div class="empty-state">No incidents recorded yet. All monitored endpoints are healthy.</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function esc(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showBanner(msg) {
+      const el = document.getElementById("statusBanner");
+      el.textContent = msg;
+      el.style.display = "block";
+    }
+
+    function hideBanner() {
+      document.getElementById("statusBanner").style.display = "none";
+    }
+
+    async function loadDashboard() {
+      try {
+        const res = await fetch("/api/dashboard");
+        const data = await res.json();
+        renderSummary(data.summary);
+        renderEndpoints(data.endpoints);
+        renderIncidents(data.incidents);
+      } catch (err) {
+        console.error("Dashboard refresh failed:", err);
+      }
+    }
+
+    function renderSummary(s) {
+      document.getElementById("kpiTotal").textContent = s.total_endpoints;
+      document.getElementById("kpiHealthy").textContent = `${s.healthy_endpoints} / ${s.total_endpoints}`;
+
+      const openEl = document.getElementById("kpiOpen");
+      openEl.textContent = s.open_incidents;
+      openEl.className = "kpi-value " + (s.open_incidents > 0 ? "text-red" : "text-green");
+
+      document.getElementById("kpiLatency").textContent = `${s.avg_latency_ms} ms`;
+      document.getElementById("intervalNote").textContent = `Background probe every ${s.check_interval_seconds}s`;
+
+      const chaosBadge = document.getElementById("chaosBadge");
+      chaosBadge.textContent = `Mode: ${s.chaos_mode}`;
+      chaosBadge.className = "badge " + (s.chaos_mode === "healthy" ? "b-green" : "b-red");
+
+      ["healthy", "502", "429", "slow"].forEach(m => {
+        const btn = document.getElementById(`btn-${m}`);
+        if (btn) btn.classList.toggle("btn-active", s.chaos_mode === m);
+      });
+    }
+
+    function renderEndpoints(endpoints) {
+      const tbody = document.getElementById("endpointsBody");
+      if (!endpoints.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No endpoints configured yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = endpoints.map(ep => {
+        let statusBadge = `<span class="badge b-gray">PENDING</span>`;
+        if (ep.is_healthy === true) statusBadge = `<span class="badge b-green">HEALTHY</span>`;
+        if (ep.is_healthy === false) statusBadge = `<span class="badge b-red">${esc(ep.last_error || "DOWN")}</span>`;
+
+        let sslHtml = `<span class="url-text">HTTP (No TLS)</span>`;
+        if (ep.ssl_days_remaining !== null) {
+          const cls = ep.ssl_days_remaining <= 14 ? "b-red" : "b-green";
+          sslHtml = `<span class="badge ${cls}">${ep.ssl_days_remaining}d left</span>
+                     <div class="url-text">${esc(ep.tls_version || "")} &middot; ${esc(ep.ssl_issuer || "")}</div>`;
+        }
+
+        const latencyHtml = ep.last_latency_ms !== null
+          ? `<span class="${ep.last_latency_ms > ep.latency_threshold_ms ? 'text-amber' : ''}">${ep.last_latency_ms} ms</span>`
+          : "-";
+
+        return `
+          <tr>
+            <td>
+              <strong>${esc(ep.name)}</strong>
+              <div class="url-text">${esc(ep.url)}</div>
+            </td>
+            <td>${statusBadge}</td>
+            <td>${ep.last_status_code ?? "-"}</td>
+            <td>${latencyHtml}</td>
+            <td>${ep.uptime_pct}% <span class="url-text">(${ep.total_pings})</span></td>
+            <td>${sslHtml}</td>
+            <td><button class="btn-danger" onclick="deleteEndpoint(${ep.id})">Delete</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderIncidents(incidents) {
+      const box = document.getElementById("incidentsContainer");
+      if (!incidents.length) {
+        box.innerHTML = `<div class="empty-state">No incidents recorded yet. Try clicking a Chaos Simulator button above to watch live AI triage!</div>`;
+        return;
+      }
+
+      box.innerHTML = incidents.map(inc => {
+        const isResolved = inc.status === "RESOLVED";
+        const sevClass = inc.severity === "P1-Critical" ? "b-red" : (inc.severity === "P2-High" ? "b-amber" : "b-gray");
+        const statusBadge = isResolved
+          ? `<span class="badge b-green">RESOLVED (${inc.downtime_seconds ?? 0}s downtime)</span>`
+          : `<span class="badge b-red">OPEN INCIDENT</span>`;
+
+        const stepsHtml = (inc.remediation_steps || [])
+          .map(step => `<li>${esc(step)}</li>`)
+          .join("");
+
+        const confPct = inc.confidence_score ? `${Math.round(inc.confidence_score * 100)}% confidence` : "";
+
+        return `
+          <div class="incident-card ${isResolved ? "resolved" : ""}">
+            <div class="inc-top">
+              <strong>${esc(inc.endpoint_name)} &mdash; <code>${esc(inc.error_signature)}</code></strong>
+              <div class="inc-badges">
+                ${statusBadge}
+                <span class="badge ${sevClass}">${esc(inc.severity || "P2-High")}</span>
+                <span class="badge b-purple">${esc(inc.failure_layer || "Unknown")}</span>
+                <span class="badge b-gray">${esc(confPct)}</span>
+              </div>
+            </div>
+            <div class="inc-meta">
+              URL: ${esc(inc.endpoint_url)} &middot; Started (UTC): ${esc(inc.started_at)}
+              ${inc.resolved_at ? ` &middot; Resolved: ${esc(inc.resolved_at)}` : ""}
+            </div>
+            <div class="inc-cause"><strong>AI Root-Cause Analysis:</strong> ${esc(inc.probable_root_cause)}</div>
+            <strong>Recommended Remediation Steps:</strong>
+            <ol class="steps-list">${stepsHtml}</ol>
+            <div class="curl-box">
+              <span>${esc(inc.curl_reproduce_cmd)}</span>
+              <button onclick="copyText(${JSON.stringify(inc.curl_reproduce_cmd || "")})">Copy</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function setChaos(mode) {
+      showBanner(`Switching Chaos Simulator to '${mode}' and running immediate probe + AI triage...`);
+      try {
+        await fetch(`/chaos/mode/${mode}`, { method: "POST" });
+        await fetch("/api/check-now", { method: "POST" });
+        await loadDashboard();
+      } finally {
+        hideBanner();
+      }
+    }
+
+    async function triggerManualCheck() {
+      const btn = document.getElementById("checkNowBtn");
+      btn.disabled = true;
+      btn.textContent = "Checking...";
+      try {
+        await fetch("/api/check-now", { method: "POST" });
+        await loadDashboard();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run Check Now";
+      }
+    }
+
+    async function addEndpoint(event) {
+      event.preventDefault();
+      const btn = document.getElementById("addBtn");
+      btn.disabled = true;
+      btn.textContent = "Adding...";
+      const payload = {
+        name: document.getElementById("epName").value.trim(),
+        url: document.getElementById("epUrl").value.trim(),
+        expected_status: parseInt(document.getElementById("epStatus").value, 10),
+        latency_threshold_ms: parseInt(document.getElementById("epLatency").value, 10),
+      };
+      try {
+        const res = await fetch("/api/endpoints", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          alert(err.detail || "Failed to add endpoint.");
+        } else {
+          event.target.reset();
+          await loadDashboard();
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "+ Monitor URL";
+      }
+    }
+
+    async function deleteEndpoint(id) {
+      if (!confirm("Delete this endpoint and all of its ping history?")) return;
+      await fetch(`/api/endpoints/${id}`, { method: "DELETE" });
+      await loadDashboard();
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text);
+    }
+
+    // Initial load + automatic 5-second background refresh
+    loadDashboard();
+    setInterval(loadDashboard, 5000);
+  </script>
+</body>
+</html>
