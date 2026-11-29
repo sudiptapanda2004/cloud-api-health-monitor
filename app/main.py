@@ -28,7 +28,7 @@ async def _seed_default_endpoints() -> None:
             return
 
         defaults = [
-            ("GitHub Public API", "https://api.github.com", 200, 1500),
+            ("GitHub Status API", "https://www.githubstatus.com/api/v2/status.json", 200, 1500),
             ("JSONPlaceholder API", "https://jsonplaceholder.typicode.com/posts/1", 200, 1500),
             ("Checkout Service (Chaos Demo)", "http://127.0.0.1:8000/chaos/service", 200, 1500),
         ]
