@@ -7,6 +7,7 @@ import aiosqlite
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.chaos import CHAOS_STATE, router as chaos_router
@@ -78,9 +79,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Attach the /chaos/* demo routes and HTML template folder
+# Attach the /chaos/* demo routes, HTML templates, and static assets
 app.include_router(chaos_router)
 templates = Jinja2Templates(directory="templates")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 @app.get("/health", tags=["System"])
@@ -97,7 +99,7 @@ async def dashboard_page(request: Request):
 
 @app.get("/api/dashboard", tags=["Monitoring"])
 async def get_dashboard_data():
-    """Returns summary KPIs, endpoint telemetry, uptime %, and AI incident reports."""
+    """Returns summary KPIs, endpoint telemetry, uptime %, 30-ping history, and AI incident reports."""
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row
 
@@ -129,6 +131,30 @@ async def get_dashboard_data():
             ok_pings = stats["ok_count"] or 0
             uptime_pct = round((ok_pings / total_pings) * 100, 1) if total_pings else 100.0
 
+            # Fetch last 30 pings (oldest -> newest) for the UI uptime heartbeat bar
+            hist_cur = await db.execute(
+                """
+                SELECT is_healthy, latency_ms, status_code, checked_at
+                FROM (
+                    SELECT id, is_healthy, latency_ms, status_code, checked_at
+                    FROM ping_logs
+                    WHERE endpoint_id = ?
+                    ORDER BY id DESC LIMIT 30
+                )
+                ORDER BY id ASC
+                """,
+                (ep["id"],),
+            )
+            recent_pings = [
+                {
+                    "is_healthy": bool(r["is_healthy"]),
+                    "latency_ms": r["latency_ms"],
+                    "status_code": r["status_code"],
+                    "checked_at": r["checked_at"],
+                }
+                for r in await hist_cur.fetchall()
+            ]
+
             is_healthy = bool(latest["is_healthy"]) if latest else None
             if is_healthy is True:
                 healthy_count += 1
@@ -148,6 +174,7 @@ async def get_dashboard_data():
                     "tls_version": latest["tls_version"] if latest else None,
                     "last_error": latest["error_signature"] if latest else None,
                     "last_checked_at": latest["checked_at"] if latest else None,
+                    "recent_pings": recent_pings,
                 }
             )
 

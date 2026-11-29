@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application source code and HTML templates
 COPY app/ ./app/
 COPY templates/ ./templates/
+COPY static/ ./static/
 
 # Document that the FastAPI server listens on port 8000
 EXPOSE 8000
