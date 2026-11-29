@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cloud &amp; API Health Monitor</title>
+  <title>api-monitor — Cloud &amp; API Health Monitor</title>
   <link rel="stylesheet" href="/static/css/styles.css" />
 </head>
 <body>
@@ -12,11 +12,10 @@
     <aside class="sidebar">
       <div>
         <div class="brand">
-          <div class="brand-mark">AM</div>
-          <div>
-            <div class="brand-name">API Health Monitor</div>
-            <div class="brand-ver">v1.0.0 &middot; SRE</div>
+          <div class="brand-wordmark">
+            <span class="brand-dot" id="brandDot"></span>api-monitor
           </div>
+          <div class="brand-ver">v1.0.0 &middot; sre</div>
         </div>
 
         <div class="nav-label">Workspace</div>
@@ -96,27 +95,13 @@
 
       <!-- VIEW 1: MONITORS -->
       <section class="view-section active" id="view-monitors">
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <div class="kpi-top"><span>Monitored Endpoints</span></div>
-            <div class="kpi-val" id="kpiTotal">-</div>
-            <div class="kpi-sub">Active async probes</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-top"><span>Healthy Services</span></div>
-            <div class="kpi-val val-ok" id="kpiHealthy">-</div>
-            <div class="kpi-sub">Passing HTTP &amp; TLS</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-top"><span>Open Incidents</span></div>
-            <div class="kpi-val" id="kpiOpen">-</div>
-            <div class="kpi-sub">Deduplicated alerts</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-top"><span>Avg Response Latency</span></div>
-            <div class="kpi-val" id="kpiLatency">-</div>
-            <div class="kpi-sub">Latest cycle mean</div>
-          </div>
+        <!-- Active Outage Banner (Auto-surfaces when open_incidents > 0) -->
+        <div id="incidentAlertBanner" class="alert-banner" style="display:none;"></div>
+
+        <!-- Single-Line Status Strip (Replaces 4 KPI Cards) -->
+        <div class="status-strip" id="statusStrip">
+          <span class="status-strip-dot" id="statusStripDot"></span>
+          <span id="statusStripText">Loading telemetry...</span>
         </div>
 
         <div class="toolbar">
@@ -136,8 +121,8 @@
                   <th>Service</th>
                   <th>Status</th>
                   <th>HTTP</th>
-                  <th>Latency</th>
-                  <th>Uptime (30 Pings)</th>
+                  <th>Latency &amp; p95</th>
+                  <th>Uptime</th>
                   <th>SSL / TLS</th>
                   <th>Action</th>
                 </tr>
@@ -146,6 +131,17 @@
                 <tr><td colspan="7" class="empty-state">Loading telemetry...</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- Recent Activity & Incident Feed -->
+        <div class="activity-section">
+          <div class="activity-header">
+            <h2 class="activity-title">Recent Incidents &amp; Triage Activity</h2>
+            <button class="link-btn" onclick="switchView('incidents')">View all incidents &rarr;</button>
+          </div>
+          <div class="activity-list" id="recentActivityList">
+            <div class="empty-state" style="padding:24px;">No recent incidents recorded.</div>
           </div>
         </div>
       </section>
@@ -207,7 +203,7 @@
     </main>
   </div>
 
-  <!-- Add Endpoint Modal (Blurred Backdrop) -->
+  <!-- Add Endpoint Modal -->
   <div class="modal-backdrop" id="addModal" onclick="backdropClose(event)">
     <div class="modal-card">
       <div class="modal-head">
